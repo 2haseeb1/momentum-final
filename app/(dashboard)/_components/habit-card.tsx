@@ -1,150 +1,67 @@
-// File: app/(dashboard)/_components/habit-card.tsx
-
-"use client";
-
-import { useTransition } from "react";
-import { toast } from "sonner";
-import { Edit, Loader2, MoreVertical, Trash, Flame } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-
-import { HabitWithCompletionsAndStreak } from "./habit-list";
-import { HabitFormDialog } from "./habit-form-dialog";
 import { toggleHabitCompletion, deleteHabit } from "@/actions/habits";
+import { HabitWithDetails } from "./habit-list";
+import { FaTrash, FaEdit } from "react-icons/fa"; // Optional: for icons
 
 interface HabitCardProps {
-  habit: HabitWithCompletionsAndStreak;
+  habit: HabitWithDetails;
 }
 
 export const HabitCard = ({ habit }: HabitCardProps) => {
-  const [isPending, startTransition] = useTransition();
-
-  const handleCompleteClick = () => {
-    startTransition(() => {
-      toggleHabitCompletion(habit.id)
-        .then(() => {
-          const action = habit.isCompletedToday ? "incomplete" : "complete";
-          toast.success(`Habit "${habit.name}" marked as ${action}!`);
-        })
-        .catch((error) => toast.error(error.message));
-    });
-  };
-
-  const handleDelete = () => {
-    startTransition(() => {
-      deleteHabit(habit.id)
-        .then(() => toast.success(`Habit "${habit.name}" deleted.`))
-        .catch((error) => toast.error(error.message));
-    });
-  };
-
-  const buttonStyles = habit.isCompletedToday
-    ? "border-green-500 bg-green-500 text-white hover:bg-green-600 hover:border-green-600"
-    : "border-gray-200 text-gray-300 hover:border-green-500 hover:text-green-500";
+  // Weekly completion view
+  const weeklyView = habit.weeklyCompletions.map((completed, index) => (
+    <div
+      key={index}
+      className={`w-5 h-5 rounded-sm ${completed ? "bg-green-500" : "bg-gray-700"
+        }`}
+    ></div>
+  ));
 
   return (
-    <div className="bg-white rounded-lg border shadow-sm flex flex-col p-4">
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex-1 min-w-0">
-          <h3 className="font-bold text-lg truncate" title={habit.name}>{habit.name}</h3>
-          {habit.description && (
-            <p className="text-sm text-muted-foreground mt-1 truncate" title={habit.description}>
-              {habit.description}
-            </p>
-          )}
+    <div className="bg-gray-800 rounded-lg p-5 flex flex-col justify-between shadow-lg hover:shadow-cyan-500/10 transition-shadow duration-300">
+      <div>
+        <div className="flex justify-between items-start mb-3">
+          <h3 className="text-xl font-bold text-gray-100">{habit.name}</h3>
+          <div className="flex items-center gap-2">
+            {/* --- EDIT BUTTON (Placeholder) --- */}
+            <button className="text-gray-400 hover:text-cyan-400 transition-colors">
+              <FaEdit />
+            </button>
+
+            {/* --- DELETE BUTTON wrapped in a form --- */}
+            <form action={deleteHabit}>
+              <input type="hidden" name="habitId" value={habit.id} />
+              <button type="submit" className="text-gray-400 hover:text-red-500 transition-colors">
+                <FaTrash />
+              </button>
+            </form>
+          </div>
         </div>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 flex-shrink-0">
-              <MoreVertical className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <HabitFormDialog habit={habit}>
-              <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
-                <Edit className="mr-2 h-4 w-4" />
-                Edit
-              </DropdownMenuItem>
-            </HabitFormDialog>
-            <DropdownMenuSeparator />
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <DropdownMenuItem
-                  onSelect={(e) => e.preventDefault()}
-                  className="text-red-500 focus:text-red-500"
-                >
-                  <Trash className="mr-2 h-4 w-4" />
-                  Delete
-                </DropdownMenuItem>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {`This action cannot be undone. This will permanently delete the
-                    "{habit.name}" habit and all of its completion data.`}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={handleDelete} disabled={isPending}>
-                    {isPending ? "Deleting..." : "Confirm Delete"}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <p className="text-gray-400 text-sm mb-4 min-h-[40px]">
+          {habit.description || "No description."}
+        </p>
+
+        <div className="flex justify-start gap-1.5 mb-4">{weeklyView}</div>
+
+        <p className="text-sm text-cyan-400 font-semibold">
+          Current Streak: {habit.currentStreak} days
+        </p>
       </div>
 
-      <div className="flex-grow flex items-center justify-center text-center">
-        {habit.currentStreak > 0 ? (
-          <div className="flex items-center gap-2">
-            <Flame className="h-8 w-8 text-orange-500" />
-            <div className="flex flex-col">
-              <span className="text-2xl font-bold">{habit.currentStreak}</span>
-              <span className="text-sm text-muted-foreground -mt-1">
-                day streak
-              </span>
-            </div>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">No streak yet. Complete it today!</p>
-        )}
-      </div>
-
-      <div className="mt-4 flex items-center justify-center">
-        <button
-          onClick={handleCompleteClick}
-          disabled={isPending}
-          aria-label={`Mark ${habit.name} as complete`}
-          className={`h-16 w-16 rounded-full border-4 transition-colors duration-200 flex items-center justify-center ${buttonStyles}`}
-        >
-          {isPending ? (
-            <Loader2 className="h-8 w-8 animate-spin" />
-          ) : (
-            <span className="text-3xl font-bold select-none">✓</span>
-          )}
-        </button>
+      <div className="mt-5">
+        {/* --- TOGGLE COMPLETION BUTTON wrapped in a form --- */}
+        <form action={toggleHabitCompletion} className="w-full">
+          <input type="hidden" name="habitId" value={habit.id} />
+          <button
+            type="submit"
+            className={`w-full px-4 py-2 text-md font-semibold rounded-md transition-all duration-300 ${habit.isCompletedToday
+                ? "bg-green-600 hover:bg-green-700 text-white shadow-green-500/20 shadow-lg"
+                : "bg-gray-700 hover:bg-cyan-600 text-gray-200 hover:text-white"
+              }`}
+          >
+            {habit.isCompletedToday ? "Completed Today!" : "Mark as Done"}
+          </button>
+        </form>
       </div>
     </div>
   );

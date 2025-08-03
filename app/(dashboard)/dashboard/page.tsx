@@ -1,67 +1,82 @@
-// File: app/(dashboard)/dashboard/page.tsx
+// app/(dashboard)/dashboard/page.tsx
 
 import { auth } from "@/auth";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, Habit, Completion } from "@prisma/client";
 import { CreateHabitButton } from "../_components/create-habit-button";
-import { HabitList, HabitWithCompletionsAndStreak } from "../_components/habit-list";
-import { calculateStreak } from "@/lib/streak-calculator"; // Import the calculator
+import { HabitWithDetails } from "../_components/habit-list";
+import { calculateStreak } from "@/lib/streak-calculator";
+import { HabitDisplay } from '../_components/habit-display'; // Import the client component
+
+// This tells Next.js to always render this page dynamically.
+export const dynamic = 'force-dynamic';
 
 const prisma = new PrismaClient();
+
+// Helper function to get the last 7 days for the weekly view
+const getLast7Days = () => {
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    d.setUTCHours(0, 0, 0, 0);
+    days.push(d);
+  }
+  return days;
+};
 
 export default async function DashboardPage() {
   const session = await auth();
   const userId = session?.user?.id;
 
-  // 1. Fetch all habits with all their completions
+  // Fetch ALL habits without any server-side sorting or filtering
   const habitsWithAllCompletions = userId
     ? await prisma.habit.findMany({
-        where: { userId: userId },
-        include: {
-          completions: {
-            orderBy: { date: "desc" }, // Order completions for easier processing
-          },
-        },
-        orderBy: { createdAt: "desc" },
-      })
+      where: { userId: userId },
+      include: { completions: { orderBy: { date: "desc" } } },
+    })
     : [];
 
-  // 2. Augment each habit object with its current streak and today's completion status
-  const habitsWithStreaks: HabitWithCompletionsAndStreak[] = habitsWithAllCompletions.map(habit => {
+  // Process habits to calculate streaks and completion status
+  const habitsWithDetails: HabitWithDetails[] = habitsWithAllCompletions.map((habit: Habit & { completions: Completion[] }) => {
     const today = new Date();
     today.setUTCHours(0, 0, 0, 0);
 
-    const isCompletedToday = habit.completions.some(
-      c => new Date(c.date).setUTCHours(0, 0, 0, 0) === today.getTime()
+    // **FIXED:** Removed the redundant `.getTime()` call.
+    // .setUTCHours() already returns a number (the timestamp).
+    const completionDates = new Set(
+      habit.completions.map((c: Completion) => new Date(c.date).setUTCHours(0, 0, 0, 0))
     );
+
+    const isCompletedToday = completionDates.has(today.getTime());
+    const last7Days = getLast7Days();
+    const weeklyCompletions = last7Days.map(day => completionDates.has(day.getTime()));
 
     return {
       ...habit,
       isCompletedToday,
       currentStreak: calculateStreak(habit.completions),
+      weeklyCompletions,
     };
   });
 
   return (
-    <div className="p-4 sm:p-6 md:p-8">
-      <div className="flex items-center justify-between mb-8">
+    <div className="bg-gray-900 text-white min-h-screen p-4 sm:p-6 md:p-8">
+      <header className="flex items-center justify-between mb-8 border-b border-gray-700 pb-4">
         <div>
-          <h1 className="text-3xl font-bold">
+          <h1 className="text-3xl font-bold text-gray-100">
             Welcome, {session?.user?.name || "User"}!
           </h1>
-          <p className="mt-1 text-lg text-gray-600">
-            Here are your habits for today.
+          <p className="mt-1 text-lg text-gray-400">
+            Keep up the great work on your habits.
           </p>
         </div>
         <CreateHabitButton />
-      </div>
-      {habitsWithStreaks.length > 0 ? (
-        <HabitList habits={habitsWithStreaks} />
-      ) : (
-        <div className="text-center text-gray-500 border-2 border-dashed rounded-lg p-12">
-          <p className="text-lg font-medium">You have no habits yet.</p>
-          <p>{`Click "New Habit" to get started!`}</p>
-        </div>
-      )}
+      </header>
+
+      <main>
+        {/* Pass all fetched habits to the client component for rendering */}
+        <HabitDisplay initialHabits={habitsWithDetails} />
+      </main>
     </div>
   );
 }
